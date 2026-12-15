@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataPilot AI — Unified DataOps &amp; Governance Dashboard</title>
+  <link rel="stylesheet" href="/dashboard/static/styles/dashboard.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Mobile backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar" aria-label="Platform Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <rect width="28" height="28" rx="7" fill="#2563EB" />
+            <path d="M7.5 18.5L12 10.5L16 15.5L20.5 9" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="20.5" cy="9" r="2" fill="#93C5FD" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">DataPilot AI</span>
+          <span class="brand-sub">Data Intelligence Platform</span>
+        </div>
+        <button id="sidebar-close-btn" class="icon-btn mobile-only" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <div class="nav-section-label">Workspace</div>
+      <nav id="sidebar-nav" class="sidebar-nav">
+        <button class="nav-item active" data-view="overview">
+          <span class="nav-dot"></span><span>Overview</span>
+        </button>
+        <button class="nav-item" data-view="runs">
+          <span class="nav-dot"></span><span>DataOps Runs</span>
+        </button>
+        <button class="nav-item" data-view="failures">
+          <span class="nav-dot"></span><span>Failure Monitoring</span>
+        </button>
+        <button class="nav-item" data-view="jobs">
+          <span class="nav-dot"></span><span>Background Jobs</span>
+        </button>
+        <button class="nav-item" data-view="notifications">
+          <span class="nav-dot"></span><span>Alerts &amp; Notifications</span>
+        </button>
+        <button class="nav-item" data-view="quality">
+          <span class="nav-dot"></span><span>Data Quality</span>
+        </button>
+        <button class="nav-item" data-view="intelligence">
+          <span class="nav-dot"></span><span>Root Cause Intelligence</span>
+        </button>
+        <button class="nav-item" data-view="recommendations">
+          <span class="nav-dot"></span><span>Recommendations</span>
+        </button>
+      </nav>
+
+      <div class="nav-section-label">Governance &amp; Staging</div>
+      <nav class="sidebar-nav">
+        <button class="nav-item" data-view="approvals">
+          <span class="nav-dot"></span><span>Approvals</span>
+        </button>
+        <button class="nav-item" data-view="remediation">
+          <span class="nav-dot"></span><span>Remediation</span>
+        </button>
+        <button class="nav-item" data-view="executions">
+          <span class="nav-dot"></span><span>Execution &amp; Recovery</span>
+        </button>
+        <button class="nav-item" data-view="storage">
+          <span class="nav-dot"></span><span>Storage &amp; Artifacts</span>
+        </button>
+
+        <div class="nav-section-label">Data Operations &amp; BI</div>
+        <button class="nav-item" data-view="ecom-executive">
+          <span class="nav-dot"></span><span>E-Com Executive BI</span>
+        </button>
+        <button class="nav-item" data-view="bi-overview">
+          <span class="nav-dot"></span><span>BI Data Overview</span>
+        </button>
+        <button class="nav-item" data-view="ingestion">
+          <span class="nav-dot"></span><span>Data Ingestion</span>
+        </button>
+        <button class="nav-item" data-view="cleaning">
+          <span class="nav-dot"></span><span>Data Cleaning</span>
+        </button>
+        <button class="nav-item" data-view="insights">
+          <span class="nav-dot"></span><span>Daily Insights</span>
+        </button>
+        <button class="nav-item" data-view="datasets">
+          <span class="nav-dot"></span><span>Dataset Explorer</span>
+        </button>
+        <button class="nav-item" data-view="charts">
+          <span class="nav-dot"></span><span>Chart Builder</span>
+        </button>
+
+        <div class="nav-section-label">Access &amp; Security</div>
+        <button class="nav-item" data-view="users">
+          <span class="nav-dot"></span><span>User Management</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="readonly-pill" title="Authenticated RBAC mutations require valid session and approval">
+          RBAC &amp; Autonomous DataOps
+        </div>
+        <div class="sidebar-meta">Phase 11 &middot; v0.4.0</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="top-header">
+        <div class="header-left">
+          <button id="sidebar-open-btn" class="icon-btn mobile-only" aria-label="Open navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div>
+            <h1 id="page-title" class="page-title">Unified Platform Overview</h1>
+            <p id="page-subtitle" class="page-subtitle">Real-time DataOps execution, data quality, governance &amp; staging health</p>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <span id="current-date-pill" class="meta-pill"></span>
+          <span id="api-status-pill" class="status-pill status-neutral">Checking API...</span>
+          <button id="auth-btn" class="btn btn-secondary" type="button">
+            <span id="auth-label">Sign In</span>
+          </button>
+          <button id="logout-btn" class="btn btn-secondary hidden" type="button">Logout</button>
+          <button id="refresh-btn" class="btn btn-primary" type="button">
+            <span id="refresh-spinner" class="spinner hidden" aria-hidden="true"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Banner / Last Updated -->
+      <div id="global-status-bar" class="status-bar">
+        <span id="last-updated-text">Waiting for initial data sync...</span>
+        <span id="view-auth-notice" class="auth-notice hidden"></span>
+      </div>
+
+      <!-- View Outlet -->
+      <main id="main-content" class="main-content" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <!-- Shared SVG Chart Tooltip -->
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+
+  <!-- Read-only Detail Slide-over Drawer -->
+  <div id="detail-drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="detail-drawer" class="detail-drawer hidden" aria-label="Details Inspector">
+    <div class="drawer-header">
+      <h2 id="drawer-title" class="drawer-title">Details</h2>
+      <button id="drawer-close-btn" class="icon-btn" aria-label="Close details">&times;</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- Ephemeral In-Memory Authentication Modal -->
+  <div id="auth-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-header">
+      <h2 id="auth-modal-title">Sign In to DataPilot AI</h2>
+      <button id="auth-modal-close" class="icon-btn" aria-label="Close authentication modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-help">
+        Sign in with your account credentials to unlock Governance, Approvals, Remediation, and Storage views.
+        Access tokens stay strictly in page memory and are never persisted to browser storage.
+      </p>
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="login-username">Username or Email</label>
+          <input
+            id="login-username"
+            class="input input-full"
+            type="text"
+            name="username_or_email"
+            placeholder="e.g. reviewer.user or user@example.com"
+            autocomplete="username"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="login-password">Password</label>
+          <div class="password-field">
+            <input
+              id="login-password"
+              class="input input-full"
+              type="password"
+              name="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              id="toggle-password-btn"
+              class="btn btn-secondary btn-sm password-toggle-btn"
+              type="button"
+              aria-label="Show password"
+              aria-pressed="false"
+            >Show</button>
+          </div>
+        </div>
+        <div id="auth-form-error" class="inline-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button id="auth-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="login-submit-btn" class="btn btn-primary" type="submit">
+            <span id="login-spinner" class="spinner hidden" aria-hidden="true"></span>
+            <span id="login-submit-label">Sign In</span>
+          </button>
+        </div>
+      </form>
+
+      <details id="jwt-fallback-panel" class="fallback-details">
+        <summary class="fallback-summary">External IdP / Developer Fallback (Bearer JWT)</summary>
+        <form id="auth-form" class="fallback-form">
+          <label class="field-label" for="jwt-input">Bearer JWT Token</label>
+          <textarea id="jwt-input" class="input-textarea" rows="3" placeholder="Paste external Bearer JWT (header.payload.signature)..." autocomplete="off" spellcheck="false"></textarea>
+          <div class="modal-actions">
+            <button id="auth-clear-btn" class="btn btn-secondary btn-sm" type="button">Clear Session</button>
+            <button class="btn btn-secondary btn-sm" type="submit">Apply Bearer Token</button>
+          </div>
+        </form>
+      </details>
+    </div>
+  </div>
+
+  <script type="module" src="/dashboard/static/js/app.js"></script>
+</body>
+</html>

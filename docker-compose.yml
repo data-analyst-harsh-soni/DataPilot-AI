@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgres:18
+    profiles: ["local-db"]
+    environment:
+      POSTGRES_USER: ${LOCAL_PG_USER:-datapilot}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:?Set LOCAL_PG_PASSWORD for local-db profile}
+      POSTGRES_DB: ${LOCAL_PG_DB:-datapilot_local}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - datapilot_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_PG_USER:-datapilot} -d ${LOCAL_PG_DB:-datapilot_local}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: datapilot-ai:local
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-staging}
+      STRICT_CONFIG_VALIDATION: "true"
+      AUTO_CREATE_TABLES: "false"
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL at runtime}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      JWT_ISSUER: ${JWT_ISSUER:-}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-}
+      ENABLE_BACKGROUND_WORKER: "false"
+      ENABLE_JOB_SCHEDULER: "false"
+      ENABLE_NOTIFICATION_DISPATCHER: "false"
+      ALLOW_INTERNAL_WEBHOOK_POLICY: "false"
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-20}
+      DB_POOL_RECYCLE: ${DB_POOL_RECYCLE:-1800}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
+    ports:
+      - "8000:8000"
+    volumes:
+      - datapilot_data:/app/data
+    stop_grace_period: 35s
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--timeout-graceful-shutdown", "30"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: datapilot-ai:local
+    profiles: ["worker"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-staging}
+      STRICT_CONFIG_VALIDATION: "true"
+      AUTO_CREATE_TABLES: "false"
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL at runtime}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-RS256}
+      ENABLE_BACKGROUND_WORKER: "true"
+      ENABLE_JOB_SCHEDULER: "true"
+      ENABLE_NOTIFICATION_DISPATCHER: "true"
+      ALLOW_INTERNAL_WEBHOOK_POLICY: "false"
+    volumes:
+      - datapilot_data:/app/data
+    stop_grace_period: 35s
+    # Single worker process strictly required to avoid duplicate in-process scheduler/worker threads
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8001", "--workers", "1", "--timeout-graceful-shutdown", "30"]
+
+volumes:
+  datapilot_pgdata:
+  datapilot_data:

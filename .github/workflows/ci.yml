@@ -1,0 +1,208 @@
+name: DataPilot AI CI Validation
+
+"on":
+  push:
+    branches: ["main", "staging"]
+  pull_request:
+    branches: ["main", "staging"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-frontend-tests:
+    name: Backend Unit, Frontend & Security Checks
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies and CI scanners
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pip-audit bandit
+
+      - name: Static syntax compilation check
+        run: python -m compileall -q app tests
+
+      - name: Verify dependency consistency (pip check)
+        run: pip check
+
+      - name: Run dependency vulnerability audit (pip-audit)
+        run: pip-audit -r requirements.txt
+
+      - name: Run static security scan (bandit)
+        run: bandit -r app -ll -q
+
+      - name: Run backend SQLite, security & unit tests
+        run: |
+          pytest tests \
+            --ignore-glob="*postgres*" \
+            --ignore=tests/test_phase7_7_neon_staging.py \
+            --ignore=tests/test_phase9_7_deployment_hardening.py \
+            --ignore=tests/test_phase9_8_neon_staging_e2e.py \
+            --ignore=tests/test_phase9_8_1_browser_e2e.py \
+            --ignore=tests/test_phase9_8_1_backup_recovery.py \
+            --ignore=tests/test_phase9_9_1_db_bootstrap.py \
+            --ignore=tests/test_phase9_9_1_uvicorn_e2e.py \
+            --ignore=tests/test_phase9_9_2_staging_and_infra.py \
+            --ignore=tests/test_phase9_9_2b_live_staging.py \
+            --ignore=tests/test_phase10_phase2_pg18_and_redis.py \
+            -q
+          pytest tests/test_phase9_9_2_staging_and_infra.py -k "not readonly_schema_check" -q
+          pytest tests/test_phase9_9_2b_live_staging.py -k "staging_override" -q
+
+      - name: Run frontend Node tests
+        run: |
+          node --test \
+            tests/frontend/phase9_1_dashboard.test.mjs \
+            tests/frontend/phase9_2_monitoring.test.mjs \
+            tests/frontend/phase9_3_jobs.test.mjs \
+            tests/frontend/phase9_4_notifications.test.mjs \
+            tests/frontend/phase9_5_storage.test.mjs \
+            tests/frontend/phase9_6_stress_security.test.mjs \
+            tests/frontend/phase10_login_auth.test.mjs \
+            tests/frontend/phase11_bi_dashboard.test.mjs \
+            tests/frontend/phase12_ecom_staging.test.mjs
+
+  postgres-bootstrap-and-migrations:
+    name: PostgreSQL 18 Baseline Bootstrap & Migrations (001-012)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_local_password_only
+          POSTGRES_DB: datapilot_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_user -d datapilot_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Bootstrap baseline core tables (Scenario A/B) and apply migrations 001-012
+        env:
+          CI_PG_URL: postgresql://ci_user:ci_local_password_only@127.0.0.1:5432/datapilot_ci
+        run: |
+          python - << 'EOF'
+          import os
+          from pathlib import Path
+          import psycopg
+          from sqlalchemy import create_engine
+          from app.core.db_bootstrap import bootstrap_baseline_tables
+
+          pg_url = os.environ["CI_PG_URL"]
+          sa_url = pg_url.replace("postgresql://", "postgresql+psycopg://", 1)
+          eng = create_engine(sa_url)
+          dry = bootstrap_baseline_tables(eng, dry_run=True)
+          assert dry["status"] == "would_bootstrap", dry
+          boot = bootstrap_baseline_tables(eng, dry_run=False)
+          assert boot["status"] == "bootstrapped", boot
+          idem = bootstrap_baseline_tables(eng, dry_run=False)
+          assert idem["status"] == "already_compatible", idem
+          eng.dispose()
+          migrations = sorted(Path("migrations").glob("[0-9][0-9][0-9]_*.sql"))
+          assert [m.name[:3] for m in migrations] == [
+              "001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014"
+          ], [m.name for m in migrations]
+          with psycopg.connect(pg_url) as conn:
+              for mig in migrations:
+                  conn.execute(mig.read_text(encoding="utf-8"))
+              # Re-run 010, 011, 012, 013 and 014 idempotently
+              conn.execute((Path("migrations") / "010_phase10_users_auth.sql").read_text(encoding="utf-8"))
+              conn.execute((Path("migrations") / "011_phase10_auth_hardening.sql").read_text(encoding="utf-8"))
+              conn.execute((Path("migrations") / "012_phase11_data_platform_bi.sql").read_text(encoding="utf-8"))
+              conn.execute((Path("migrations") / "013_phase12_ecommerce_canonical.sql").read_text(encoding="utf-8"))
+              conn.execute((Path("migrations") / "014_phase12_phase5_analytics_hardening.sql").read_text(encoding="utf-8"))
+              conn.commit()
+          print("Bootstrapped core tables and applied 001..014 cleanly in CI Postgres 18")
+          EOF
+
+      - name: Verify schema catalog parity, audit triggers & ORM integration in CI Postgres 18
+        env:
+          CI_PG_URL: postgresql://ci_user:ci_local_password_only@127.0.0.1:5432/datapilot_ci
+          DATABASE_URL: postgresql+psycopg://ci_user:ci_local_password_only@127.0.0.1:5432/datapilot_ci
+          APP_ENV: production
+          JWT_SECRET: ci-production-validation-secret-32-bytes
+          AUTH_THROTTLE_HMAC_KEY: ci-production-throttle-hmac-secret-32b
+          ALLOWED_HOSTS: localhost,127.0.0.1
+        run: |
+          python - << 'EOF'
+          import os
+          import psycopg
+          from sqlalchemy import inspect as sa_inspect
+          from app.database import engine
+          from app.models import Base
+          from app.core.config import validate_runtime_environment
+
+          res = validate_runtime_environment(strict=True)
+          assert res["valid"] is True and res["api_docs_enabled"] is False, res
+
+          insp = sa_inspect(engine)
+          db_tables = set(insp.get_table_names(schema="public"))
+          assert set(Base.metadata.tables.keys()) == db_tables, (set(Base.metadata.tables.keys()) ^ db_tables)
+          assert len(db_tables) == 52, len(db_tables)
+          user_cols = {c["name"] for c in insp.get_columns("users", schema="public")}
+          assert {"token_version", "password_changed_at"}.issubset(user_cols), user_cols
+
+          with psycopg.connect(os.environ["CI_PG_URL"]) as conn:
+              idx_cnt = conn.execute("SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public'").fetchone()[0]
+              con_cnt = conn.execute("SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema='public'").fetchone()[0]
+              fk_cnt = conn.execute("SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema='public' AND constraint_type='FOREIGN KEY'").fetchone()[0]
+              trg_cnt = conn.execute("SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='public'").fetchone()[0]
+              assert idx_cnt == 343 and con_cnt == 1026 and fk_cnt == 93 and trg_cnt == 12, (idx_cnt, con_cnt, fk_cnt, trg_cnt)
+          print("CI Postgres 18 integration parity verified: 52 tables, 343 indexes, 1026 constraints, 93 FKs, 12 triggers")
+          EOF
+
+      - name: Verify deployment startup config fail-closed gates
+        env:
+          APP_ENV: production
+          DATABASE_URL: postgresql+psycopg://ci_user:ci_local_password_only@127.0.0.1:5432/datapilot_ci
+          JWT_SECRET: ci-production-validation-secret-32-bytes
+          AUTH_THROTTLE_HMAC_KEY: ci-production-throttle-hmac-secret-32b
+          RATE_LIMIT_ENABLED: "true"
+          RATE_LIMIT_BACKEND: memory
+        run: |
+          python -c "from app.core.config import validate_runtime_environment; res = validate_runtime_environment(strict=True); assert res['valid'] is True, res"
+
+      - name: Upload CI validation metadata artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-validation-metadata
+          path: |
+            requirements.txt
+            migrations/baseline/000_baseline_core_tables.sql
